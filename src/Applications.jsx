@@ -131,8 +131,9 @@ function Applications({canManage,canManageMaintenance=canManage,isRoot=false}) {
    if(saveError)throw saveError;
    const visitDate=visitForm.programacion.slice(0,10);setVisitForm(null);setDay(visitDate);setMonth(new Date(`${visitDate}T12:00:00`));await load();
   }catch(saveError){
-   const missing=/tipo|notas/.test(saveError.message||'')&&/column|schema/.test(saveError.message||'');
-   setError(missing?(isRoot?'Falta aplicar supabase/52_visit_types_calendar.sql para guardar el tipo de visita.':'No se pudo guardar la visita en este momento.'):saveError.message||'No se pudo guardar la visita.');
+   const text=saveError.message||'';
+   const missing=/(tipo|notas)/.test(text)&&/(column|schema cache|does not exist)/i.test(text);
+   setError(missing?'Falta ejecutar supabase/52_visit_types_calendar.sql en la base de datos (columnas tipo y notas de visitas). Detalle: '+text:text||'No se pudo guardar la visita.');
   }finally{setBusy(false)}
  };
  const completeVisit=async visit=>{

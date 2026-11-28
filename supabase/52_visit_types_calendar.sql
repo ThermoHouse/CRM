@@ -11,3 +11,6 @@ alter table public.visitas
   add constraint visitas_tipo_check check (tipo in ('tecnica','garantia'));
 
 create index if not exists visitas_programacion_idx on public.visitas (programacion);
+
+-- Obliga a la API de Supabase a reconocer las columnas nuevas de inmediato.
+notify pgrst, 'reload schema';
