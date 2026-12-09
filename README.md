@@ -94,6 +94,8 @@ supabase functions deploy bot-api
 
 La API limita a 120 solicitudes por minuto y por IP. Ejemplos para Bash o Git Bash:
 
+Para consultar aplicaciones, visitas técnicas, visitas de garantía y mantenimientos agendados, consulta [GUIA_N8N_AGENDA_WHATSAPP.md](./GUIA_N8N_AGENDA_WHATSAPP.md). Esta integración usa una clave separada y envía datos de clientes solo al grupo interno autorizado configurado en n8n.
+
 ```sh
 export SUPABASE_URL="https://<project-ref>.supabase.co"
 export CRM_API_KEY="<CRM_API_KEY>"
