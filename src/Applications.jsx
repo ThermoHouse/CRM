@@ -21,6 +21,9 @@ function Applications({canManage,canManageMaintenance=canManage,canDelete=canMan
  const[pendingVisitDelete,setPendingVisitDelete]=useState(null);
  const[filter,setFilter]=useState('todo');
  const[closedLeads,setClosedLeads]=useState([]);
+ const[leadSearch,setLeadSearch]=useState('');
+ const[loadingLeads,setLoadingLeads]=useState(false);
+ const[selectedLead,setSelectedLead]=useState(null);
  const[month,setMonth]=useState(()=>new Date());
  const[day,setDay]=useState(()=>localDateKey(new Date()));
  const[form,setForm]=useState(null);
@@ -34,21 +37,42 @@ function Applications({canManage,canManageMaintenance=canManage,canDelete=canMan
  const[pendingDelete,setPendingDelete]=useState(null);
 
  const load=useCallback(async()=>{
-  setLoading(true);setLoadError('');setLeadError('');
-  const[worksResult,warrantiesResult,leadsResult,visitsResult]=await Promise.all([
+  setLoading(true);setLoadError('');
+  const[worksResult,warrantiesResult,visitsResult]=await Promise.all([
    sb.from('obras').select('*').order('programacion',{ascending:true}),
    sb.from('garantias').select('*').order('proximo_mtto',{ascending:true}),
-   canManage?sb.rpc('available_closed_leads_for_application'):Promise.resolve({data:[],error:null}),
    sb.from('visitas').select('*').order('programacion',{ascending:true})
   ]);
   const errors=[worksResult.error,warrantiesResult.error,visitsResult.error].filter(Boolean).map(item=>item.message);
   if(errors.length)setLoadError(errors.join(' · '));
   setWorks(worksResult.data||[]);setWarranties(warrantiesResult.data||[]);setVisits(visitsResult.data||[]);
-  if(leadsResult.error){setLeadError(leadsResult.error.message);setClosedLeads([])}
-  else setClosedLeads(leadsResult.data||[]);
   setLoading(false);
- },[canManage]);
+ },[]);
  useEffect(()=>{load()},[load]);
+ useEffect(()=>{
+  const query=leadSearch.trim();
+  if(form?.source!=='lead'||query.length<2){
+   setClosedLeads([]);setLeadError('');setLoadingLeads(false);
+   return;
+  }
+  let active=true;
+  setLoadingLeads(true);setLeadError('');
+  const timeout=setTimeout(async()=>{
+   try{
+    const{data,error:searchError}=await sb.rpc('search_closed_leads_for_application',{p_search:query});
+    if(!active)return;
+    if(searchError){setLeadError(searchError.message);setClosedLeads([])}
+    else{setLeadError('');setClosedLeads(data||[])}
+   }catch(searchError){
+    if(!active)return;
+    setLeadError(searchError.message||'No se pudo completar la búsqueda.');
+    setClosedLeads([]);
+   }finally{
+    if(active)setLoadingLeads(false);
+   }
+  },250);
+  return()=>{active=false;clearTimeout(timeout)};
+ },[form?.source,leadSearch]);
 
  const year=month.getFullYear(),monthIndex=month.getMonth();
  const dates=useMemo(()=>{const firstDay=new Date(year,monthIndex,1);const offset=firstDay.getDay();return Array.from({length:42},(_,index)=>new Date(year,monthIndex,1-offset+index))},[year,monthIndex]);
@@ -63,11 +87,9 @@ function Applications({canManage,canManageMaintenance=canManage,canDelete=canMan
  const matches=event=>filter==='todo'||(filter==='aplicacion'&&event.kind==='application')||(filter==='mantenimiento'&&event.kind==='maintenance')||(filter==='tecnica'&&event.kind==='visit_technical')||(filter==='garantia'&&event.kind==='visit_warranty');
  const dayEvents=(eventsByDay.get(day)||[]).filter(matches).slice().sort((a,b)=>{const ta=a.kind.startsWith('visit')?new Date(a.record.programacion).getTime():0;const tb=b.kind.startsWith('visit')?new Date(b.record.programacion).getTime():0;return ta-tb});
  const selectedDate=new Date(`${day}T12:00:00`);
- const selectedLead=closedLeads.find(lead=>lead.id===form?.leadId);
-
- const openNew=()=>{setError('');setForm(emptyForm())};
+ const openNew=()=>{setError('');setSelectedLead(null);setLeadSearch('');setForm(emptyForm())};
  const openEdit=work=>{setError('');setForm({source:'edit',id:work.id,leadId:work.lead_id||'',folio:work.folio||'',cliente:work.cliente||'',whatsapp:work.whatsapp||'',email:work.email||'',sistema:work.sistema||'',vendedor:work.vendedor||'',programacion:dateKey(work.programacion),direccion:work.direccion||'',m2:work.m2??'',status:work.status||'por_iniciar',intervalo:String(work.intervalo_mtto_anios||2)})};
- const selectLead=id=>{const lead=closedLeads.find(item=>item.id===id);setForm(current=>({...current,leadId:id,direccion:lead?.direccion||''}))};
+ const selectLead=lead=>{setSelectedLead(lead);setForm(current=>({...current,leadId:lead.id,direccion:lead.direccion||''}))};
  const setField=(name,value)=>setForm(current=>({...current,[name]:value}));
 
  const save=async event=>{
@@ -163,7 +185,7 @@ function Applications({canManage,canManageMaintenance=canManage,canDelete=canMan
  return <section className="applications-page">
   <div className="applications-heading"><div><span className="lbl">Agenda de instalaciones</span><h2>Aplicaciones</h2><p className="mut">Aplicaciones, visitas técnicas, visitas de garantía y mantenimientos en un solo calendario.</p></div>{canManage&&<div className="applications-heading-actions"><button type="button" className="btn" onClick={openNew}>+ Nueva aplicación</button><button type="button" className="btn ghost" onClick={()=>openNewVisit('tecnica')}>+ Visita técnica</button><button type="button" className="btn ghost" onClick={()=>openNewVisit('garantia')}>+ Visita de garantía</button></div>}</div>
   {loadError&&<p className="data-alert" role="alert">No se pudieron cargar las aplicaciones o mantenimientos: {loadError}</p>}
-  {leadError&&canManage&&isRoot&&<p className="migration-hint" role="status">No se pudieron cargar las ventas cerradas para el formulario. Ejecuta <code>supabase/32_applications_calendar_and_maintenance.sql</code>. Aún puedes capturar un nuevo cliente.</p>}
+  {leadError&&canManage&&isRoot&&<p className="migration-hint" role="status">No se pudo buscar la venta cerrada. Ejecuta <code>supabase/59_repeat_closed_lead_applications.sql</code>.</p>}
   {error&&!form&&!maintenance&&!visitForm&&<p className="data-alert" role="alert">{error}</p>}
   <section className="applications-calendar">
    <div className="applications-calendar-header"><div><span className="lbl">Calendario de aplicaciones, visitas y mantenimiento</span><h3>{month.toLocaleDateString('es-MX',{month:'long',year:'numeric'})}</h3></div><div className="calendar-nav"><button type="button" className="btn ghost" aria-label="Mes anterior" onClick={()=>setMonth(new Date(year,monthIndex-1,1))}>‹</button><button type="button" className="btn ghost" onClick={()=>{const today=localDateKey(new Date());setMonth(new Date());setDay(today)}}>Hoy</button><button type="button" className="btn ghost" aria-label="Mes siguiente" onClick={()=>setMonth(new Date(year,monthIndex+1,1))}>›</button></div></div>
@@ -182,8 +204,8 @@ function Applications({canManage,canManageMaintenance=canManage,canDelete=canMan
    <div className="applications-legend"><span><i className="application-dot"/> Aplicación</span><span><i className="technical-dot"/> Visita técnica</span><span><i className="warranty-dot"/> Visita de garantía</span><span><i className="maintenance-dot"/> Mantenimiento</span><span>{works.length} aplicaciones · {visits.filter(v=>v.status!=='cancelada'&&v.tipo!=='garantia').length} visitas técnicas · {visits.filter(v=>v.status!=='cancelada'&&v.tipo==='garantia').length} de garantía · {warranties.length} mantenimientos</span></div>
   </section>
   {form&&<div className="modal"><form className="card application-form" onSubmit={save}><div className="row"><div style={{flex:1}}><span className="lbl">{form.source==='edit'?'Editar registro':'Alta de instalación'}</span><h3>{form.source==='edit'?'Editar aplicación':'Nueva aplicación'}</h3></div><button type="button" className="btn ghost" disabled={busy} onClick={()=>setForm(null)}>✕</button></div>
-   {form.source!=='edit'&&<><label htmlFor="application-source">Origen del cliente</label><select id="application-source" value={form.source} onChange={event=>{setField('source',event.target.value);setField('leadId','')}}><option value="new">Nuevo cliente</option><option value="lead">Venta cerrada existente</option></select></>}
-   {form.source==='lead'?<><label htmlFor="application-lead">Lead con venta cerrada</label><select id="application-lead" value={form.leadId} onChange={event=>selectLead(event.target.value)} required><option value="">Selecciona un cliente</option>{closedLeads.map(lead=><option key={lead.id} value={lead.id}>{lead.nombre} · {lead.folio||'Sin folio'}{lead.asesor?` · ${lead.asesor}`:''}</option>)}</select>{!closedLeads.length&&<p className="mut">No hay leads con venta cerrada disponibles; puedes elegir “Nuevo cliente”.</p>}{selectedLead&&<div className="application-lead-summary"><strong>{selectedLead.nombre}</strong><span>{selectedLead.whatsapp||'Sin teléfono'} · {selectedLead.email||'Sin correo'}</span><span>{selectedLead.sistema||'Sistema pendiente'} · {selectedLead.area_m2||0} m² · {selectedLead.ciudad||'Sin zona'}</span></div>}</>:<div className="application-fields">
+   {form.source!=='edit'&&<><label htmlFor="application-source">Origen del cliente</label><select id="application-source" value={form.source} onChange={event=>{setSelectedLead(null);setLeadSearch('');setClosedLeads([]);setField('source',event.target.value);setField('leadId','')}}><option value="new">Nuevo cliente</option><option value="lead">Venta cerrada existente</option></select></>}
+   {form.source==='lead'?<><label htmlFor="application-lead-search">Buscar venta cerrada</label><input id="application-lead-search" type="search" value={leadSearch} onChange={event=>{setSelectedLead(null);setField('leadId','');setField('direccion','');setLeadSearch(event.target.value)}} placeholder="Escribe el nombre del cliente" autoComplete="off" maxLength={160} aria-describedby="application-lead-search-help"/><small id="application-lead-search-help" className="mut">Escribe al menos 2 letras para ver coincidencias. La búsqueda no distingue mayúsculas.</small>{leadError&&<p className="data-alert" role="alert">No se pudo buscar al cliente: {leadError}</p>}{!selectedLead&&leadSearch.trim().length>=2&&<div className="closed-lead-results" role="listbox" aria-label="Ventas cerradas coincidentes">{loadingLeads?<p className="mut">Buscando clientes…</p>:closedLeads.length?closedLeads.map(lead=><button type="button" className="closed-lead-result" role="option" aria-selected="false" key={lead.id} onClick={()=>selectLead(lead)}><strong>{lead.nombre}</strong><span>{lead.folio||'Sin folio'}{lead.asesor?` · ${lead.asesor}`:''}</span><small>{lead.whatsapp||'Sin teléfono'} · {lead.ciudad||'Sin zona'}</small></button>):<p className="mut">No se encontraron ventas cerradas con ese nombre.</p>}</div>}{selectedLead&&<div className="application-lead-summary"><strong>{selectedLead.nombre}</strong><span>{selectedLead.folio||'Sin folio'} · {selectedLead.whatsapp||'Sin teléfono'} · {selectedLead.email||'Sin correo'}</span><span>{selectedLead.sistema||'Sistema pendiente'} · {selectedLead.area_m2||0} m² · {selectedLead.ciudad||'Sin zona'}</span></div>}</>:<div className="application-fields">
     <div><label htmlFor="application-client">Nombre del cliente</label><input id="application-client" value={form.cliente} onChange={event=>setField('cliente',event.target.value)} required maxLength={160}/></div>
     <div><label htmlFor="application-phone">Teléfono</label><input id="application-phone" value={form.whatsapp} onChange={event=>setField('whatsapp',event.target.value)} maxLength={40}/></div>
     <div><label htmlFor="application-email">Correo</label><input id="application-email" type="email" value={form.email} onChange={event=>setField('email',event.target.value)} maxLength={254}/></div>
