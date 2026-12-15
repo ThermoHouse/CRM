@@ -10,7 +10,7 @@ export const PERIODS=[
   {id:'semestre',label:'Semestre',days:180,buckets:6},
   {id:'anio',label:'Año',days:365,buckets:12},
 ];
-const SOURCE_LABELS={leads:'Leads',open:'Seguimientos',mov:'Finanzas',caja:'Caja chica',stock:'Stock',imper:'Impermeabilizante',visitas:'Visitas',obras:'Instalaciones',garantias:'Garantías',cierres:'Cierres',solicitudes:'Solicitudes'};
+const SOURCE_LABELS={leads:'Leads',open:'Seguimientos',mov:'Finanzas',caja:'Caja chica',stock:'Stock',imper:'Impermeabilizante',imperLegacy:'Impermeabilizante',visitas:'Visitas',obras:'Instalaciones',garantias:'Garantías',cierres:'Cierres',solicitudes:'Solicitudes'};
 const CAT_COLORS=['var(--or)','var(--info)','var(--vio)','var(--warn)','var(--ok)','var(--bad)'];
 
 const toTime=v=>{if(!v)return null;const m=String(v).match(/^(\d{4})-(\d{2})-(\d{2})$/);const d=m?new Date(+m[1],+m[2]-1,+m[3]):new Date(v);const t=d.getTime();return Number.isNaN(t)?null:t};
@@ -91,7 +91,7 @@ export function analyze(d,periodId,nowMs){
     leadsN:L.length,leadsB,salesN:sold.length,salesP:soldP.length,salesB,conv,convP,funnel,sellers,
     visT,visP,visB,obrT,obrP,obrB,upcoming,today:T,
     overdue,rescatar,cierresPend,anticiposPend,solicitudes:d.solicitudes||0,stockRows,stockBajo,mtto,caja,
-    imper:d.imper?.[0]||null};
+    imper:d.imper?.[0]||d.imperLegacy?.[0]||null};
 }
 
 function Spark({data,color='var(--or)',w=84,h=28}){
@@ -169,7 +169,8 @@ export function ExecutiveView({data,period,now,advisors=[],onGo}){
       <div className="card xd-s4"><h3>Stock de químicos</h3><p className="sub">Última medición con regla en barril</p>
         {a.stockRows.map(s=>{const low=s.minimo>0&&s.litros<=s.minimo*1.3;return <div className="xd-stock" key={s.tipo}><div className="xd-sh"><span>{s.tipo==='isocianato'?'Isocianato':'Poliol'}</span><b>{Math.round(s.litros)} L</b></div><div className="xd-bar xd-rel"><i style={{width:s.litros/stockScale(s)*100+'%',background:low?'var(--bad)':'var(--ok)'}}/>{s.minimo>0&&<u style={{left:s.minimo/stockScale(s)*100+'%'}}/>}</div><span className="mut">{s.minimo>0?`Mínimo ${Math.round(s.minimo)} L · ${low?'conviene comprar':'nivel sano'}`:'Sin mínimo configurado'}{s.sinMedir?` · ${s.sinMedir} barril${s.sinMedir>1?'es':''} sin medir`:''}</span></div>})}
         {!a.stockRows.length&&<p className="mut">Aún no hay barriles registrados.</p>}
-        {a.imper&&<div className="xd-stock"><div className="xd-sh"><span>Impermeabilizante</span><b>{Number(a.imper.inventario_final)||0} cubetas</b></div><span className="mut">Último movimiento registrado</span></div>}</div>
+        {a.imper&&a.imper.inventario_final_blanco!=null&&<><div className="xd-stock"><div className="xd-sh"><span>Impermeabilizante blanco</span><b>{Number(a.imper.inventario_final_blanco)||0} cubetas</b></div><span className="mut">Último movimiento registrado</span></div><div className="xd-stock"><div className="xd-sh"><span>Impermeabilizante rojo</span><b>{Number(a.imper.inventario_final_rojo)||0} cubetas</b></div><span className="mut">Último movimiento registrado</span></div></>}
+        {a.imper&&a.imper.inventario_final_blanco==null&&<div className="xd-stock"><div className="xd-sh"><span>Impermeabilizante anterior (sin separar por color)</span><b>{Number(a.imper.inventario_final)||0} cubetas</b></div><span className="mut">Indica las cantidades blancas y rojas en el próximo movimiento.</span></div>}</div>
       <div className="card xd-s4"><h3>Instalaciones próximas</h3><p className="sub">Siguientes 7 días</p>
         {a.upcoming.length?a.upcoming.slice(0,8).map(o=><div className="xd-row xd-ins" key={o.id}><b>{dayName(o.t)}</b><span>{o.cliente||'Sin cliente'}{o.m2?` · ${Math.round(o.m2)} m²`:''}</span></div>):<p className="mut">No hay instalaciones programadas.</p>}</div>
     </div>
@@ -189,7 +190,8 @@ export default function ExecutiveDashboard({advisors=[],now=Date.now(),onGo}){
       ['mov',sb.from('movimientos_financieros_vigentes').select('fecha,tipo,monto,finanzas_categorias(nombre,naturaleza)').gte('fecha',isoDate(back)).range(0,9999)],
       ['caja',sb.from('caja_chica_saldo').select('*')],
       ['stock',sb.from('stock_resumen').select('*')],
-      ['imper',sb.from('impermeabilizante_movimientos').select('inventario_final,fecha').order('fecha',{ascending:false}).order('numero',{ascending:false}).limit(1)],
+      ['imper',sb.from('impermeabilizante_movimientos').select('inventario_final,inventario_final_blanco,inventario_final_rojo,fecha').not('inventario_final_blanco','is',null).order('fecha',{ascending:false}).order('numero',{ascending:false}).limit(1)],
+      ['imperLegacy',sb.from('impermeabilizante_movimientos').select('inventario_final,fecha').order('fecha',{ascending:false}).order('numero',{ascending:false}).limit(1)],
       ['visitas',sb.from('visitas').select('id,status,programacion').gte('programacion',back.toISOString()).range(0,4999)],
       ['obras',sb.from('obras').select('id,cliente,m2,status,programacion').gte('programacion',isoDate(back)).range(0,4999)],
       ['garantias',sb.from('garantias').select('id,proximo_mtto').not('proximo_mtto','is',null).range(0,4999)],
