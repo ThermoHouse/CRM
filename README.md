@@ -40,6 +40,7 @@ where email = 'root@empresa.com';
 29. Para que el dueño de un lead pueda editarlo aunque cambie de departamento, ejecuta `supabase/51_lead_owner_edit_any_role.sql` después de las migraciones anteriores. Root conserva acceso total; los demás solo pueden editar leads asociados a su correo o asignados a su usuario. Operaciones verá la pestaña **Leads**, pero únicamente sus leads propios/asignados.
 30. Ejecuta `supabase/58_lead_photos.sql` en Supabase SQL Editor para habilitar la galería privada de fotos por cliente. Las personas aprobadas pueden subir y consultar fotos solo de los clientes que pueden ver; admite JPG, PNG y WebP de hasta 10 MB por imagen.
 31. Después de `supabase/47_impermeabilizante_movimientos.sql`, ejecuta `supabase/61_impermeabilizante_colores.sql` para registrar por separado el inventario de cubetas blancas y rojas. Los movimientos antiguos conservan su total sin asignar a un color; en el primer movimiento captura las existencias iniciales de cada color.
+32. Ejecuta `supabase/62_application_agenda_details.sql` después de la migración `54_sales_schedule_installations_and_visits.sql` para restaurar el RPC de aplicaciones con horario y mostrar color del impermeabilizante y observaciones en la agenda.
 
 ## Alarmas push de llamadas y citas
 

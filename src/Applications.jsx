@@ -8,11 +8,12 @@ const displayDate=value=>value?new Date(`${dateKey(value)}T12:00:00`).toLocaleDa
 const VISIT_TYPES={tecnica:'Visita técnica',garantia:'Visita de garantía'};
 const VISIT_STATUS={por_visitar:'Por visitar',realizada:'Realizada',cancelada:'Cancelada'};
 const APPLICATION_SHIFTS={manana:'Por la mañana',tarde:'Por la tarde'};
+const APPLICATION_TONES=['Blanco','Rojo óxido','No aplica'];
 const toLocalInput=value=>{if(!value)return'';const d=new Date(value);if(Number.isNaN(d.getTime()))return'';return `${localDateKey(d)}T${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
 const visitDay=value=>{if(!value)return'';const d=new Date(value);return Number.isNaN(d.getTime())?'':localDateKey(d)};
 const visitTime=value=>{if(!value)return'';const d=new Date(value);return Number.isNaN(d.getTime())?'':d.toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'})};
 const emptyVisit=(day='')=>({id:'',tipo:'tecnica',cliente:'',tecnico:'',ubicacion:'',programacion:day?`${day}T09:00`:'',status:'por_visitar',notas:''});
-const emptyForm=()=>({source:'new',leadId:'',cliente:'',whatsapp:'',email:'',sistema:'',vendedor:'',programacion:'',horario:'',direccion:'',m2:'',status:'por_iniciar',intervalo:'2'});
+const emptyForm=()=>({source:'new',leadId:'',cliente:'',whatsapp:'',email:'',sistema:'',tono_acrilico:'',observaciones:'',vendedor:'',programacion:'',horario:'',direccion:'',m2:'',status:'por_iniciar',intervalo:'2'});
 
 function Applications({canManage,canManageMaintenance=canManage,canDelete=canManage,canComplete=canManage,isRoot=false}) {
  const[works,setWorks]=useState([]);
@@ -89,7 +90,7 @@ function Applications({canManage,canManageMaintenance=canManage,canDelete=canMan
  const dayEvents=(eventsByDay.get(day)||[]).filter(matches).slice().sort((a,b)=>{const ta=a.kind.startsWith('visit')?new Date(a.record.programacion).getTime():0;const tb=b.kind.startsWith('visit')?new Date(b.record.programacion).getTime():0;return ta-tb});
  const selectedDate=new Date(`${day}T12:00:00`);
  const openNew=()=>{setError('');setSelectedLead(null);setLeadSearch('');setForm(emptyForm())};
- const openEdit=work=>{setError('');setForm({source:'edit',id:work.id,leadId:work.lead_id||'',folio:work.folio||'',cliente:work.cliente||'',whatsapp:work.whatsapp||'',email:work.email||'',sistema:work.sistema||'',vendedor:work.vendedor||'',programacion:dateKey(work.programacion),horario:work.horario||'',direccion:work.direccion||'',m2:work.m2??'',status:work.status||'por_iniciar',intervalo:String(work.intervalo_mtto_anios||2)})};
+ const openEdit=work=>{setError('');setForm({source:'edit',id:work.id,leadId:work.lead_id||'',folio:work.folio||'',cliente:work.cliente||'',whatsapp:work.whatsapp||'',email:work.email||'',sistema:work.sistema||'',tono_acrilico:work.tono_acrilico||'',observaciones:work.observaciones||'',vendedor:work.vendedor||'',programacion:dateKey(work.programacion),horario:work.horario||'',direccion:work.direccion||'',m2:work.m2??'',status:work.status||'por_iniciar',intervalo:String(work.intervalo_mtto_anios||2)})};
  const selectLead=lead=>{setSelectedLead(lead);setForm(current=>({...current,leadId:lead.id,direccion:lead.direccion||''}))};
  const setField=(name,value)=>setForm(current=>({...current,[name]:value}));
 
@@ -108,7 +109,8 @@ function Applications({canManage,canManageMaintenance=canManage,canDelete=canMan
      folio:form.folio||null,cliente:form.cliente.trim(),whatsapp:form.whatsapp||null,
      email:form.email||null,sistema:form.sistema||null,vendedor:form.vendedor||null,
      programacion:form.programacion,horario:form.horario,direccion:form.direccion||null,m2:Number(form.m2)||0,
-     status:form.status,intervalo_mtto_anios:interval
+     status:form.status,intervalo_mtto_anios:interval,tono_acrilico:form.tono_acrilico||null,
+     observaciones:form.observaciones.trim()||null
     }).eq('id',form.id);
     if(saveError)throw saveError;
    }else if(form.source==='lead'){
@@ -122,13 +124,14 @@ function Applications({canManage,canManageMaintenance=canManage,canDelete=canMan
      p_cliente:form.cliente,p_whatsapp:form.whatsapp||null,p_email:form.email||null,
      p_sistema:form.sistema||null,p_vendedor:form.vendedor||null,
      p_programacion:form.programacion,p_direccion:form.direccion||null,
-     p_m2:Number(form.m2)||0,p_intervalo_mtto_anios:interval,p_horario:form.horario
+     p_m2:Number(form.m2)||0,p_intervalo_mtto_anios:interval,p_horario:form.horario,
+     p_tono_acrilico:form.tono_acrilico||null,p_observaciones:form.observaciones.trim()||null
     });
     if(saveError)throw saveError;
    }
    const createdDay=form.programacion;setForm(null);setDay(createdDay);
    setMonth(new Date(`${createdDay}T12:00:00`));await load();
-  }catch(saveError){setError(saveError.message||'No se pudo guardar la aplicación.')}
+  }catch(saveError){const message=saveError.message||'No se pudo guardar la aplicación.';const missingRpc=/with_time_of_day/.test(message)&&/(schema cache|function|404|not found|could not find)/i.test(message);setError(missingRpc?'Falta ejecutar supabase/62_application_agenda_details.sql en Supabase para habilitar el registro de aplicaciones. Detalle: '+message:message)}
   finally{setBusy(false)}
  };
 
@@ -196,7 +199,7 @@ function Applications({canManage,canManageMaintenance=canManage,canDelete=canMan
     <div className="applications-calendar-grid">{['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'].map(name=><span className="calendar-weekday" key={name}>{name}</span>)}{dates.map(date=>{const key=localDateKey(date);const events=(eventsByDay.get(key)||[]).filter(matches);return <button type="button" key={key} className={`calendar-day ${date.getMonth()!==monthIndex?'outside':''} ${key===day?'selected':''} ${key===localDateKey(new Date())?'today':''} ${events.length?'has-events':''}`} aria-label={`${date.toLocaleDateString('es-MX')}, ${events.length} eventos`} onClick={()=>{setDay(key);if(date.getMonth()!==monthIndex)setMonth(new Date(date.getFullYear(),date.getMonth(),1))}}><span>{date.getDate()}</span>{events.length>0&&<small>{events.length}</small>}</button>})}</div>
     <aside className="applications-agenda"><div className="calendar-day-heading"><div><span className="lbl">Agenda del día</span><h4>{selectedDate.toLocaleDateString('es-MX',{weekday:'long',day:'numeric',month:'long'})}</h4></div></div>
      {dayEvents.length?dayEvents.map((event,index)=>{
-      if(event.kind==='application')return <article className="application-calendar-event" key={`app-${event.record.id}-${index}`}><span className="application-event-tag">Aplicación</span><strong>{event.record.cliente||'Cliente sin nombre'}</strong><small>{event.record.folio||'Sin folio'} · {event.record.direccion||'Sin dirección'}</small><small>{APPLICATION_SHIFTS[event.record.horario]||'Horario no especificado'} · {event.record.status||'por_iniciar'} · {event.record.m2||0} m²</small>{canManage&&<div className="application-event-actions"><button type="button" className="btn ghost" onClick={()=>openEdit(event.record)}>Editar aplicación</button>{canDelete&&<button type="button" className="btn red" disabled={busy} onClick={()=>remove(event.record)}>Eliminar</button>}</div>}</article>;
+      if(event.kind==='application')return <article className="application-calendar-event" key={`app-${event.record.id}-${index}`}><span className="application-event-tag">Aplicación</span><strong>{event.record.cliente||'Cliente sin nombre'}</strong><small>{event.record.folio||'Sin folio'} · {event.record.direccion||'Sin dirección'}</small><small>{APPLICATION_SHIFTS[event.record.horario]||'Horario no especificado'} · {event.record.status||'por_iniciar'} · {event.record.m2||0} m²</small><small>Impermeabilizante: {event.record.tono_acrilico||'Sin especificar'}</small>{event.record.observaciones&&<small className="application-event-notes">Observaciones: {event.record.observaciones}</small>}{canManage&&<div className="application-event-actions"><button type="button" className="btn ghost" onClick={()=>openEdit(event.record)}>Editar aplicación</button>{canDelete&&<button type="button" className="btn red" disabled={busy} onClick={()=>remove(event.record)}>Eliminar</button>}</div>}</article>;
       if(event.kind==='maintenance')return <article className="application-calendar-event maintenance-event" key={`mtto-${event.record.id}-${index}`}><span className="application-event-tag">Mantenimiento</span><strong>{event.record.cliente||'Cliente sin nombre'}</strong><small>{event.record.folio||'Sin folio'} · Cada {event.record.intervalo_anios||2} años</small><small>{event.record.ultimo_mtto?`Último: ${displayDate(event.record.ultimo_mtto)}`:'Mantenimiento programado'}</small>{canManageMaintenance&&<button type="button" className="btn ghost" onClick={()=>openMaintenance(event.record)}>Agendar mantenimiento</button>}</article>;
       const visit=event.record;const warranty=event.kind==='visit_warranty';
       return <article className={`application-calendar-event ${warranty?'visit-warranty-event':'visit-technical-event'}`} key={`visit-${visit.id}-${index}`}><span className="application-event-tag">{warranty?VISIT_TYPES.garantia:VISIT_TYPES.tecnica}</span><strong>{visit.cliente||'Cliente sin nombre'}</strong><small>{visitTime(visit.programacion)||'Sin hora'} · {visit.ubicacion||'Sin ubicación'}</small><small>{VISIT_STATUS[visit.status]||visit.status} · {visit.tecnico||'Técnico no asignado'}</small>{visit.notas&&<small>{visit.notas}</small>}{canManage&&<div className="application-event-actions">{canComplete&&visit.status==='por_visitar'&&<button type="button" className="btn" disabled={busy} onClick={()=>completeVisit(visit)}>Marcar hecha</button>}<button type="button" className="btn ghost" onClick={()=>openEditVisit(visit)}>Editar visita</button><button type="button" className="btn red" disabled={busy} onClick={()=>setPendingVisitDelete(visit)}>Eliminar</button></div>}</article>;
@@ -218,6 +221,7 @@ function Applications({canManage,canManageMaintenance=canManage,canDelete=canMan
    <label htmlFor="application-date">Fecha de aplicación</label><input id="application-date" type="date" value={form.programacion} onChange={event=>setField('programacion',event.target.value)} required/>
    <label htmlFor="application-shift">Horario de aplicación</label><select id="application-shift" value={form.horario} onChange={event=>setField('horario',event.target.value)} required><option value="">Selecciona un horario</option>{Object.entries(APPLICATION_SHIFTS).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select>
    <label htmlFor="application-address">Dirección</label><input id="application-address" value={form.direccion} onChange={event=>setField('direccion',event.target.value)} maxLength={500}/>
+   {form.source!=='lead'&&<><label htmlFor="application-tone">Color del impermeabilizante</label><select id="application-tone" value={form.tono_acrilico} onChange={event=>setField('tono_acrilico',event.target.value)}><option value="">Sin especificar</option>{APPLICATION_TONES.map(tone=><option key={tone} value={tone}>{tone}</option>)}</select><label htmlFor="application-observations">Observaciones</label><textarea id="application-observations" rows={3} value={form.observaciones} onChange={event=>setField('observaciones',event.target.value)} maxLength={2000}/></>}
    {form.source==='edit'&&<><label htmlFor="application-status">Estado</label><select id="application-status" value={form.status} onChange={event=>setField('status',event.target.value)}>{[['por_iniciar','Por iniciar'],['en_proceso','En proceso'],['entregada','Entregada']].map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></>}
    <label htmlFor="application-maintenance-interval">Mantenimiento cada</label><select id="application-maintenance-interval" value={form.intervalo} onChange={event=>setField('intervalo',event.target.value)}>{[2,3,4].map(years=><option key={years} value={years}>{years} años</option>)}</select>
    <p className="mut">El calendario programará automáticamente el próximo mantenimiento desde la fecha de aplicación. Al marcarlo como realizado, se calculará el siguiente ciclo.</p>
