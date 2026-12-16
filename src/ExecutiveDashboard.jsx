@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useMemo,useState} from 'react';
 import {sb} from './supabase';
 import {buildAlerts} from './leadAlerts';
+import {DASHBOARD_EXCLUSION_NOTICE,isDashboardCountableLead} from './leadMetrics';
 
 const DAY=86400000;
 export const PERIODS=[
@@ -44,7 +45,7 @@ export function analyze(d,periodId,nowMs){
   const egrCats=[...top,...(rest>0?[['Otras',rest]]:[])].map(([n,v],i)=>[n,v,CAT_COLORS[i]]);
 
   const L=[],LP=[],leadsB=zeros();
-  for(const l of d.leads||[]){const t=toTime(l.fecha_contacto)??toTime(l.created_at);
+  for(const l of d.leads||[]){if(!isDashboardCountableLead(l))continue;const t=toTime(l.fecha_contacto)??toTime(l.created_at);
     if(inCur(t)){L.push(l);leadsB[bucket(t)]++}else if(inPrev(t))LP.push(l)}
   // Una venta cuenta en el periodo en que se cerró: historial de estados > cierre > último movimiento del lead.
   const cierres=d.cierres||[];
@@ -75,7 +76,7 @@ export function analyze(d,periodId,nowMs){
     if(t!==null&&t>=T&&t<T+7*DAY)upcoming.push({...o,t})}
   upcoming.sort((a,b)=>a.t-b.t);
 
-  const open=d.open||[];
+  const open=(d.open||[]).filter(isDashboardCountableLead);
   const overdue=buildAlerts(open,[],nowMs).filter(x=>x.flags.includes('llamada_vencida')).length;
   const rescatar=open.filter(l=>l.status==='rescatar').length;
   const cierresPend=cierres.filter(c=>c.status==='pendiente').length;
@@ -208,7 +209,7 @@ export default function ExecutiveDashboard({advisors=[],now=Date.now(),onGo}){
   const p=PERIODS.find(x=>x.id===period)||PERIODS[1];
   return <section className="xd" aria-busy={state.loading}>
     <div className="xd-head">
-      <div><h2>Dashboard ejecutivo</h2><p className="mut">Todo el negocio en un lugar. Cada número se compara con los {p.days} días anteriores.</p></div>
+      <div><h2>Dashboard ejecutivo</h2><p className="mut">Todo el negocio en un lugar. Cada número se compara con los {p.days} días anteriores.</p><p className="mut">{DASHBOARD_EXCLUSION_NOTICE}</p></div>
       <div className="xd-controls">
         <div className="xd-period" role="group" aria-label="Periodo">{PERIODS.map(x=><button type="button" key={x.id} aria-pressed={x.id===period} className={x.id===period?'on':''} onClick={()=>choose(x.id)}>{x.label}</button>)}</div>
         <button type="button" className="btn ghost" onClick={load} disabled={state.loading}>{state.loading?'Actualizando…':'Actualizar'}</button>

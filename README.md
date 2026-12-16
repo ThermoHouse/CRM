@@ -42,6 +42,8 @@ where email = 'root@empresa.com';
 31. Después de `supabase/47_impermeabilizante_movimientos.sql`, ejecuta `supabase/61_impermeabilizante_colores.sql` para registrar por separado el inventario de cubetas blancas y rojas. Los movimientos antiguos conservan su total sin asignar a un color; en el primer movimiento captura las existencias iniciales de cada color.
 32. Ejecuta `supabase/62_application_agenda_details.sql` después de la migración `54_sales_schedule_installations_and_visits.sql` para restaurar el RPC de aplicaciones con horario y mostrar color del impermeabilizante y observaciones en la agenda.
 
+En los dashboards, los leads con estado **Contacto**, **No contestó** o **No interesado** no cuentan en los indicadores ni en los avisos de seguimiento compartido. Siguen disponibles y editables desde **Leads**.
+
 ## Alarmas push de llamadas y citas
 
 Las alarmas push pueden llegar aunque el CRM esté cerrado. El sonido es el predeterminado de Windows/navegador y puede silenciarse con No molestar o con los ajustes de notificaciones. Cada usuario debe activar los avisos en cada navegador/dispositivo. La app también conserva sus alarmas con sonido mientras está abierta.
