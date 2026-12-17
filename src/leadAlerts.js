@@ -1,11 +1,15 @@
+import {DASHBOARD_EXCLUDED_LEAD_STATUSES} from './leadMetrics.js';
+
 const DAY = 86400000;
 const HOUR = 3600000;
 
 export const ALERT_RULES = {
-  excluded: ['cerrado', 'no'],
+  excluded: [...DASHBOARD_EXCLUDED_LEAD_STATUSES, 'cerrado', 'no'],
   overdueHours: 24,
   abandonedDays: 14,
 };
+
+export const isFollowupActionableLead = lead => !ALERT_RULES.excluded.includes(lead?.status || 'nuevo');
 
 export const FLAG_LABELS = {
   llamada_vencida: 'Llamada vencida (+24 h)',
@@ -38,7 +42,7 @@ export function buildAlerts(leads, attempts = [], now = Date.now()) {
 
   return leads.flatMap(lead => {
     const status = lead.status || 'nuevo';
-    if (ALERT_RULES.excluded.includes(status)) return [];
+    if (!isFollowupActionableLead(lead)) return [];
 
     const touchTimes = [
       timestamp(lead.last_contact_at),

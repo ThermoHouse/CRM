@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { sb } from './supabase';
-import { buildAlerts, ALERT_RULES, FLAG_LABELS } from './leadAlerts';
+import { buildAlerts, FLAG_LABELS, isFollowupActionableLead } from './leadAlerts';
 
 // Pantalla "Hoy" para el rol Ventas: lo que toca hacer ahora, sin filtros ni tablas de números.
 // Usa las mismas reglas que Alertas (leadAlerts.js), así los contadores coinciden con la pestaña Alertas de Leads.
@@ -72,8 +72,7 @@ export default function SalesToday({ leads, statusLabels = {}, onOpen }) {
 
     // Llamadas programadas para hoy (aunque no tengan alerta)
     for (const lead of leads) {
-      const status = lead.status || 'nuevo';
-      if (ALERT_RULES.excluded.includes(status)) continue;
+      if (!isFollowupActionableLead(lead)) continue;
       if (!sameDay(lead.next_call_at, now)) continue;
       const entry = byId.get(lead.id);
       if (entry) { entry.today = true; continue; }

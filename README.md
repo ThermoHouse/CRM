@@ -42,7 +42,7 @@ where email = 'root@empresa.com';
 31. Después de `supabase/47_impermeabilizante_movimientos.sql`, ejecuta `supabase/61_impermeabilizante_colores.sql` para registrar por separado el inventario de cubetas blancas y rojas. Los movimientos antiguos conservan su total sin asignar a un color; en el primer movimiento captura las existencias iniciales de cada color.
 32. Ejecuta `supabase/62_application_agenda_details.sql` después de la migración `54_sales_schedule_installations_and_visits.sql` para restaurar el RPC de aplicaciones con horario y mostrar color del impermeabilizante y observaciones en la agenda.
 
-En los dashboards, los leads con estado **Contacto**, **No contestó** o **No interesado** no cuentan en los indicadores ni en los avisos de seguimiento compartido. Siguen disponibles y editables desde **Leads**.
+Los leads con estado **Contacto**, **No contestó** o **No interesado** siguen disponibles y editables desde **Leads**, pero no cuentan en dashboards, avisos de seguimiento compartido, alertas, **Hoy** ni en la agenda de seguimiento. Las ventas cerradas tampoco aparecen en la agenda de llamadas ni en **Hoy**.
 
 ## Alarmas push de llamadas y citas
 
